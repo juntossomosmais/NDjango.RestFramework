@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: read
+  # Lets the job request the GitHub OIDC token that nuget.org exchanges for a temporary API key.
+  id-token: write
 
 jobs:
   publish-package:
@@ -28,9 +30,16 @@ jobs:
         run: |
           TAG_NAME=${GITHUB_REF#refs/tags/}
           dotnet pack -c Release -o out -p:PackageVersion=$TAG_NAME
+      # Trusted Publishing: the key lasts 1 hour, so keep this step right before the push.
+      # NUGET_USER is the nuget.org profile that created the policy, not the package owner.
+      - name: Log in to nuget.org
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USER }}
       - name: Push package
         run: |
           dotnet nuget push out/*.nupkg \
-          --api-key ${{ secrets.PUBLIC_NUGET_API_KEY }} \
+          --api-key ${{ steps.login.outputs.NUGET_API_KEY }} \
           --source "https://api.nuget.org/v3/index.json" \
           --skip-duplicate
